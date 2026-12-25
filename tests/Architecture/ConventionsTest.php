@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Architecture;
 
+use App\Presentation\Cli\Cli;
 use App\Presentation\Http\Api;
 use Behat\Config\Config;
 use PHPUnit\Framework\TestCase;
@@ -12,8 +13,8 @@ use RecursiveIteratorIterator;
 use SplFileInfo;
 
 /**
- * The service's conventions, checked: where a context and an endpoint are named.
- * Nothing is found by scanning when the service runs (`Api` lists its endpoints by hand,
+ * The service's conventions, checked: where a context, an endpoint and a command are named.
+ * Nothing is found by scanning when the service runs (`Api` and `Cli` list their classes by hand,
  * `behat.php` its contexts), so a file written and not named is easy to miss; these tests name it.
  * Each failure says the line to write. The service owns them: one that drops a convention deletes
  * its test.
@@ -46,6 +47,21 @@ final class ConventionsTest extends TestCase
             if (!in_array($endpoint, $named, true)) {
                 $missing[] = "{$file} answers no request: add " . self::shortName($endpoint) . '::class to'
                     . ' Pipeline::choose(...) in src/Presentation/Http/Api.php';
+            }
+        }
+
+        self::assertSame([], $missing);
+    }
+
+    public function testEveryCommandIsListedInCli(): void
+    {
+        $listed = new Cli()->commands();
+        $missing = [];
+        foreach (self::files('src/Presentation/Cli', 'Command.php') as $file) {
+            $command = self::classOf($file);
+            if (!in_array($command, $listed, true)) {
+                $missing[] = "{$file} is not a command yet: add " . self::shortName($command) . '::class to'
+                    . ' commands() in src/Presentation/Cli/Cli.php';
             }
         }
 

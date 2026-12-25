@@ -27,8 +27,8 @@ final class ApplicationTest extends TestCase
         $health = $kernel->handle(Requests::get('/health'));
         $metrics = (string) $kernel->handle(Requests::get('/metrics'))->getBody();
 
-        self::assertSame('{"status":"ok","checks":{}}', (string) $health->getBody());
-        self::assertStringContainsString("anime_up 1\n", $metrics);
+        self::assertSame(['status' => 'ok', 'checks' => ['database' => 'ok']], Responses::json($health));
+        self::assertStringContainsString("anime_passed 0\n", $metrics);
         self::assertNotSame('', $health->getHeaderLine('x-correlation-id'), 'the middleware ran');
         self::assertSame(404, $kernel->handle(Requests::get('/elsewhere'))->getStatusCode());
     }

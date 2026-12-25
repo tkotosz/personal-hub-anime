@@ -4,17 +4,23 @@ declare(strict_types=1);
 
 namespace App\Tests\Ports\Http;
 
+use App\Application\BringBackAnime\BringBackAnime;
 use App\Application\ChosenAnime;
+use App\Application\PassAnime\PassAnime;
 use App\Application\PlanAnime\Data\Planned;
 use App\Application\PlanAnime\PlanAnime;
 use App\Application\ShowListEntry\Data\Found;
 use App\Application\ShowListEntry\ShowListEntry;
+use App\Application\ShowSeason\Data\ChosenSeason;
+use App\Application\ShowSeason\Data\SeasonDeck;
+use App\Application\ShowSeason\ShowSeason;
 use App\Domain\AccountNotReady;
 use App\Domain\InvalidAnimeId;
 use App\Domain\ListEntry;
 use App\Domain\ListStatus;
 use App\Domain\ListUnavailable;
 use App\Domain\NoSuchAnime;
+use App\Domain\SeasonAnime;
 use App\Presentation\Http\GraphQL\AdminGraphQLEndpoint;
 use App\Tests\Support\Made;
 use App\Tests\TestContainer;
@@ -109,12 +115,111 @@ final class AdminGraphQLEndpointTest extends TestCase
         );
     }
 
+    public function testASeasonIsShown(): void
+    {
+        $full = new SeasonAnime(
+            Made::anime('101'),
+            'Harbor Stars',
+            'Hoshi no Minato',
+            'tv',
+            '2027-01-08',
+            Made::season('winter 2027'),
+            1234,
+            false,
+            12,
+            7.5,
+            'manga',
+            'A harbor.',
+            'https://pictures.example/l.jpg',
+            ['Studio Pier'],
+            ['Drama'],
+        );
+        $show = StandIn::giving(
+            new SeasonDeck(Made::season('winter 2027'), [$full], [Made::seasonAnime('102', 'Night Tram')]),
+        );
+
+        self::assertSame(['data' => ['animeSeason' => [
+            'season' => ['year' => 2027, 'name' => 'WINTER'],
+            'toDecide' => [[
+                'malId' => '101',
+                'title' => 'Harbor Stars',
+                'originalTitle' => 'Hoshi no Minato',
+                'format' => 'tv',
+                'startsOn' => '2027-01-08',
+                'episodes' => 12,
+                'score' => 7.5,
+                'members' => 1234,
+                'source' => 'manga',
+                'synopsis' => 'A harbor.',
+                'studios' => ['Studio Pier'],
+                'genres' => ['Drama'],
+                'cover' => 'https://pictures.example/l.jpg',
+                'url' => 'https://myanimelist.net/anime/101',
+            ]],
+            'passed' => [['title' => 'Night Tram', 'startsOn' => null, 'episodes' => null, 'studios' => []]],
+            'userErrors' => [],
+        ]]], self::ask('{ animeSeason { season { year name } toDecide { malId title originalTitle format startsOn'
+            . ' episodes score members source synopsis studios genres cover url }'
+            . ' passed { title startsOn episodes studios } userErrors { code } } }', [ShowSeason::class => $show]));
+        self::assertSame(ChosenSeason::Next, $show->received());
+    }
+
+    public function testThisSeasonCanBeAskedForAndMayNotCome(): void
+    {
+        $show = StandIn::giving(new AccountNotReady());
+
+        self::assertSame(
+            ['data' => ['animeSeason' => [
+                'season' => null,
+                'toDecide' => [],
+                'userErrors' => [['path' => null, 'code' => 'NOT_CONNECTED']],
+            ]]],
+            self::ask(
+                '{ animeSeason(season: THIS) { season { year } toDecide { malId } userErrors { path code } } }',
+                [ShowSeason::class => $show],
+            ),
+        );
+        self::assertSame(ChosenSeason::This, $show->received());
+    }
+
+    /** @return iterable<string, array{class-string}> */
+    public static function passing(): iterable
+    {
+        yield 'passAnime' => [PassAnime::class];
+        yield 'bringBackAnime' => [BringBackAnime::class];
+    }
+
+    /** @param class-string $useCase */
+    #[DataProvider('passing')]
+    public function testAnAnimeIsPassedOnAndBroughtBack(string $useCase): void
+    {
+        $field = (string) $this->dataName();
+        $query = "mutation { $field(malId: \"101\") { malId userErrors { path code } } }";
+        $done = StandIn::giving(Made::anime('101'));
+
+        self::assertSame(
+            ['data' => [$field => ['malId' => '101', 'userErrors' => []]]],
+            self::ask($query, [$useCase => $done]),
+        );
+        self::assertEquals(new ChosenAnime('101'), $done->received());
+        self::assertSame(
+            ['data' => [$field => ['malId' => null, 'userErrors' => [['path' => ['malId'], 'code' => 'INVALID']]]]],
+            self::ask($query, [$useCase => StandIn::giving(new InvalidAnimeId())]),
+        );
+    }
+
     public function testAStepThatThrewIsAGraphQLError(): void
     {
         $broken = StandIn::giving(new BrokenPipe(new RuntimeException('Down'), 'step'));
 
         self::assertArrayHasKey('errors', self::ask(self::PLAN, [PlanAnime::class => $broken]));
         self::assertArrayHasKey('errors', self::ask(self::ENTRY, [ShowListEntry::class => $broken]));
+        self::assertArrayHasKey('errors', self::ask('{ animeSeason { season { year } } }', [
+            ShowSeason::class => $broken,
+        ]));
+        self::assertArrayHasKey('errors', self::ask('mutation { passAnime(malId: "101") { malId } }', [
+            PassAnime::class => $broken,
+        ]));
     }
 
     /**

@@ -3,7 +3,7 @@
 See `README.md` for how it is laid out, run and checked. It meets personal-hub's service contract
 (its `docs/architecture.md`, section 7, and `contract/`); `make contract-verify` in
 personal-hub checks it. Everything runs in containers (`make test`, `make lint`), and needs only
-Docker. The image has the PHP extension the service needs (opentelemetry).
+Docker. The image has the PHP extensions the service needs (opentelemetry, pdo_pgsql).
 
 **This repository builds a Docker image and knows nothing of where or how it runs.** What the image accepts is
 in the README ("The image"): keep it in step with the code. Which version runs, with which settings,
@@ -29,16 +29,17 @@ when a release needs a new setting, container or event label, which then changes
 - **MyAnimeList's `PATCH` replaces a status.** Nothing may plan an anime without asking for its entry
   first (`AddUnlessListed`), and an answer that is not understood is `ListUnavailable`, never "not on
   the list".
-- MyAnimeList is reached only through `AnimeList` (`src/Infrastructure/MyAnimeList/`), with the token
+- MyAnimeList is reached only through `AnimeList` and `SeasonCalendar` (`src/Infrastructure/MyAnimeList/`), with the token
   connections gives. Its HTTP clients have no logger, because the token is in the headers.
-- The service keeps nothing: no database, migrations, worker or events. A change that needs one takes
-  it from the service template on purpose.
+- The database holds only the numbers of the anime passed on (`passed_anime`): MyAnimeList's terms don't want the
+  owner's list stored elsewhere, so titles and statuses are asked for each time. No worker or events: a change
+  that needs one takes it from the service template on purpose.
 - **Tests never call MyAnimeList** (`tests/Support/PlayedMyAnimeList.php` plays it) and use invented anime.
 - Layers: `src/Domain/` (the model, the interfaces of what it needs), `src/Application/<UseCase>/`
   (a use case: a command in, a domain result or domain errors out; `Data/`, `Component/`,
   `Error/`, and `ReadModel/` for one that only reads), `src/Infrastructure/` (adapters of the
-  domain's interfaces and of the read models, listed in the adapters' phpat rule), and the way in,
-  `src/Presentation/Http/`. Dependencies point inward, checked by
+  domain's interfaces and of the read models, listed in the adapters' phpat rule), and the ways in,
+  `src/Presentation/Http/` and `src/Presentation/Cli/` (`db:migrate`), which don't use each other. Dependencies point inward, checked by
   PHPStan (`tests/Architecture/Layers.php`, phpat): what the inner layers may use is listed;
   a package or PHP class a layer needs is added there, on purpose.
 - The application over HTTP is one pipeline (`src/Presentation/Http/Api.php`): endpoints named in
@@ -80,7 +81,7 @@ when a release needs a new setting, container or event label, which then changes
   A service that drops a convention deletes its test.
 - `composer.lock` is committed. CI (`.github/workflows/ci.yml`) installs from it and audits it
   (`composer audit --locked`), weekly too. Composer runs on the host (it needs git for the VCS
-  repositories): `composer require … --ignore-platform-req=ext-opentelemetry`.
+  repositories): `composer require … --ignore-platform-req=ext-opentelemetry --ignore-platform-req=ext-pdo_pgsql`.
 - Check every change with `make test` (Behat, PHPUnit) and `make lint` (PHPStan level max,
   strict rules, the layers; PHPCS: PSR-12, and classes imported with `use`, root-namespace ones
   too: `use RuntimeException;`, never `\RuntimeException`; `vendor/bin/phpcbf` fixes what it

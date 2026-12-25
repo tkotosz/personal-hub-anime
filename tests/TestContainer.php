@@ -5,7 +5,14 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use App\Domain\AnimeList;
+use App\Domain\PassedAnime;
+use App\Domain\SeasonCalendar;
 use App\Infrastructure\InMemory\InMemoryAnimeList;
+use App\Infrastructure\InMemory\InMemoryPassedAnime;
+use App\Infrastructure\InMemory\InMemorySeasonCalendar;
+use App\Tests\Support\TestClock;
+use PDO;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Tkotosz\Container\Container;
@@ -13,9 +20,10 @@ use Turnout\Kernel;
 use Turnout\Trace\Traces;
 
 /**
- * The application's own container (config/services.php, as the kernel boots it) with a list in memory in place
- * of MyAnimeList: what the application tests (Behat calls `create()` for each scenario, behat.php), the port
- * tests and the end-to-end tests run on.
+ * The application's own container (config/services.php, as the kernel boots it) with a list and seasons in memory
+ * in place of MyAnimeList, the anime passed on in memory, a clock the tests set, and an SQLite database in memory
+ * for what reads the database directly (health, metrics): what the application tests (Behat calls `create()` for
+ * each scenario, behat.php), the port tests and the end-to-end tests run on.
  */
 final class TestContainer
 {
@@ -33,15 +41,32 @@ final class TestContainer
     public static function kernel(array $services = []): Kernel
     {
         $list = new InMemoryAnimeList();
+        $calendar = new InMemorySeasonCalendar($list);
+        $clock = new TestClock();
 
         return Kernel::boot(dirname(__DIR__), [
             InMemoryAnimeList::class => $list,
             AnimeList::class => $list,
+            InMemorySeasonCalendar::class => $calendar,
+            SeasonCalendar::class => $calendar,
+            PassedAnime::class => new InMemoryPassedAnime(),
+            TestClock::class => $clock,
+            ClockInterface::class => $clock,
+            PDO::class => self::database(),
             // what the service logs, kept out of the tests' output
             LoggerInterface::class => new NullLogger(),
             // no runs kept: a test's failures are its own output
             Traces::class => null,
             ...$services,
         ]);
+    }
+
+    /** SQLite in memory with the table the metrics endpoint reads. */
+    private static function database(): PDO
+    {
+        $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $pdo->exec('CREATE TABLE passed_anime (mal_id INTEGER PRIMARY KEY, passed_at TEXT)');
+
+        return $pdo;
     }
 }

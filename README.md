@@ -8,12 +8,17 @@ A [personal-hub](https://github.com/tkotosz/personal-hub) app built with the
   replaces the status of an anime that is on the list, so the list is asked first, and one that is on
   it keeps its status (`added: false`, with the status it has). The two calls are not one: a change made
   elsewhere in the moment between them is overwritten.
+- **A season's anime to decide about** (`animeSeason(season: NEXT | THIS)`): those that start in it, asked at
+  MyAnimeList each time, the most popular first. Left out: what is on the owner's list with any status, music
+  videos, advertisements and trailers, and what goes on from an earlier season.
+- **Pass on an anime** (`passAnime`, `bringBackAnime`): not interested. Only the hub knows; seasons tell them apart.
 - **What the list says of an anime** (`animeListEntry(malId)`), asked at MyAnimeList each time.
 - **Admin GraphQL** at `/graphql/admin` (`schema/admin.graphql`). What goes wrong is a user error:
   `INVALID`, `NOT_FOUND`, `NOT_CONNECTED` (the owner connects or grants the account) or `UNAVAILABLE`
   (MyAnimeList or connections did not answer: try again later).
-- **Nothing is kept:** no database, no worker, no events.
-- `GET /health`, `GET /metrics`; JSON logs and traces, as personal-hub's service contract asks.
+- **What is kept:** the numbers of the anime passed on, in PostgreSQL. No titles, no copy of the list; no worker, no
+  events.
+- `GET /health`, `GET /metrics`; JSON logs, traces, migrations in the `-migrate` container, as personal-hub's service contract asks.
 
 ## The account at MyAnimeList
 
@@ -57,7 +62,7 @@ make test      # Behat and PHPUnit
 make lint      # PHPStan (level max, the layers) and PHPCS
 ```
 
-They need only Docker, and never call MyAnimeList. To run a checkout on a local personal-hub:
+They need only Docker (the tests bring a PostgreSQL of their own), and never call MyAnimeList. To run a checkout on a local personal-hub:
 `make dev service=anime` there; its `make contract-verify` checks the service with the others.
 
 ## The image
@@ -67,15 +72,19 @@ They need only Docker, and never call MyAnimeList. To run a checkout on a local 
 
 | Setting | What it is |
 |---|---|
+| `DATABASE_URL` | Its database, `postgresql://user:password@host:5432/database` |
 | `SERVICE_TOKEN` | Who it is to the connections service |
 | `CONNECTIONS_URL` | The connections service, `http://connections:8080` when not set |
 | `OTEL_*` | OpenTelemetry's own settings; off without `OTEL_PHP_AUTOLOAD_ENABLED=true` |
+
+`vendor/bin/turnout db:migrate` runs once before each new version starts.
 
 It writes to `/tmp` and to `/app/var/traces` ("Failed runs"), the volume `anime-traces` on the hub.
 
 ## Layout and tests
 
 As the Turnout skeleton (see `AGENTS.md`): `src/Domain/`, `src/Application/<UseCase>/` (`PlanAnime`,
-`ShowListEntry`), `src/Infrastructure/` (MyAnimeList, in memory), and the way in, `src/Presentation/Http/`.
-The five kinds of tests: `features/` (Behat), `tests/Unit/`, `tests/Ports/`, `tests/Contract/` (in memory
-and HTTP on a played MyAnimeList), `tests/EndToEnd/`.
+`ShowListEntry`, `ShowSeason`, `PassAnime`, `BringBackAnime`), `src/Infrastructure/` (MyAnimeList, PostgreSQL, in
+memory), and the ways in, `src/Presentation/Http/` and `src/Presentation/Cli/` (`db:migrate`).
+The five kinds of tests: `features/` (Behat), `tests/Unit/`, `tests/Ports/`, `tests/Contract/` (in memory,
+HTTP on a played MyAnimeList, PostgreSQL), `tests/EndToEnd/`.

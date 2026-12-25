@@ -1,0 +1,14 @@
+# What anime needs of personal-hub's connections service (its contract/connections.md): the owner's
+# MyAnimeList account, connected on the admin app's Connections screen and granted to anime.
+uses:
+  myanimelist-account:
+    # MyAnimeList's only scope: see and change the lists and the profile, and post in the owner's name
+    scopes: [write:users]
+providers:
+  myanimelist-account:
+    name: MyAnimeList (the owner's account)
+    kind: oauth2
+    authorize_url: https://myanimelist.net/v1/oauth2/authorize
+    token_url: https://myanimelist.net/v1/oauth2/token
+    # the only method MyAnimeList supports (https://myanimelist.net/apiconfig/references/authorization)
+    pkce: plain

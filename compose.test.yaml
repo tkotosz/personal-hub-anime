@@ -1,0 +1,16 @@
+# The tests and checks on their own (make test, make lint). No network of their own: they are on Docker's
+# default bridge, so runs side by side never use up Docker's address pools.
+name: personal-hub-anime-test
+
+services:
+  anime-test:
+    build: { context: ., target: dev }
+    image: personal-hub/anime-dev
+    user: ${HOST_UID:-1000}:${HOST_GID:-1000}
+    environment:
+      APP_ENV: test
+      COMPOSER_HOME: /tmp/composer
+      OTEL_PHP_AUTOLOAD_ENABLED: "false"
+    volumes:
+      - .:/app
+    network_mode: bridge

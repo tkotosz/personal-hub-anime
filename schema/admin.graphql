@@ -1,0 +1,49 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@shareable"])
+
+type UserError @shareable {
+  path: [String!]
+  code: String!
+  message: String!
+}
+
+"Where an anime is on the owner's list at MyAnimeList."
+enum AnimeListStatus {
+  WATCHING
+  COMPLETED
+  ON_HOLD
+  DROPPED
+  PLAN_TO_WATCH
+}
+
+"An anime on the owner's list."
+type AnimeListEntry {
+  "MyAnimeList's number for the anime."
+  malId: ID!
+  status: AnimeListStatus!
+}
+
+type AnimeListEntryResult {
+  "Null when the anime is not on the list, or when it could not be asked (`userErrors`)."
+  entry: AnimeListEntry
+  "Codes: INVALID, NOT_FOUND, NOT_CONNECTED (the owner connects or grants the account), UNAVAILABLE (try again later)."
+  userErrors: [UserError!]!
+}
+
+type PlanAnimePayload {
+  "What the list says now; null when nothing could be done (`userErrors`)."
+  entry: AnimeListEntry
+  "False when the anime was on the list already: it keeps the status it had."
+  added: Boolean!
+  "Codes: INVALID, NOT_FOUND, NOT_CONNECTED (the owner connects or grants the account), UNAVAILABLE (try again later)."
+  userErrors: [UserError!]!
+}
+
+type Query {
+  "What the owner's list says of an anime now, asked at MyAnimeList."
+  animeListEntry(malId: ID!): AnimeListEntryResult!
+}
+
+type Mutation {
+  "Puts an anime on the owner's list at MyAnimeList as plan to watch, unless it is on it already."
+  planAnime(malId: ID!): PlanAnimePayload!
+}

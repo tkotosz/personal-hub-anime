@@ -3,8 +3,15 @@
 declare(strict_types=1);
 
 use App\Domain\AnimeList;
+use App\Domain\PassedAnime;
+use App\Domain\SeasonCalendar;
 use App\Infrastructure\MyAnimeList\HttpAnimeList;
+use App\Infrastructure\MyAnimeList\HttpSeasonCalendar;
+use App\Infrastructure\MyAnimeList\MyAnimeListApi;
+use App\Infrastructure\Postgres\Connection;
+use App\Infrastructure\Postgres\PostgresPassedAnime;
 use App\Infrastructure\SystemClock;
+use App\Presentation\Cli\Cli;
 use App\Presentation\Http\Api;
 use App\Presentation\Http\Middleware;
 use Monolog\Formatter\JsonFormatter;
@@ -21,6 +28,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpClient\HttpClient;
 use Tkotosz\Container\Container;
 use Turnout\Application;
+use Turnout\Console\Commands;
 use Turnout\Environment;
 use Turnout\Http\Middlewares;
 use Turnout\OpenTelemetry\Spans;
@@ -32,13 +40,23 @@ use Turnout\Trace\Traces;
 // come from environment variables (README, "The image").
 
 return [
-    // the service over HTTP, the middleware every request goes through first
+    // the service over HTTP, the middleware every request goes through first, its console commands
     Application::class => Api::class,
     Middlewares::class => Middleware::class,
+    Commands::class => Cli::class,
 
-    // the owner's list at MyAnimeList, with the token connections gives: HTTP clients without a logger, as
-    // the tokens travel in their headers
-    AnimeList::class => static fn (Container $c): AnimeList => new HttpAnimeList(
+    // its database: the anime passed on
+    PDO::class => static fn (Container $c): PDO => Connection::fromUrl(
+        $c->get(Environment::class)->variable('DATABASE_URL')
+            ?? throw new LogicException('DATABASE_URL is not set (README, "The image")'),
+    ),
+    PassedAnime::class => PostgresPassedAnime::class,
+
+    // MyAnimeList: the owner's list and the seasons, with the token connections gives. HTTP clients without a
+    // logger, as the tokens travel in their headers
+    AnimeList::class => HttpAnimeList::class,
+    SeasonCalendar::class => HttpSeasonCalendar::class,
+    MyAnimeListApi::class => static fn (Container $c): MyAnimeListApi => new MyAnimeListApi(
         HttpClient::create(),
         new Connections(
             HttpClient::create(),

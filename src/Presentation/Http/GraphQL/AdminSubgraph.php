@@ -4,16 +4,23 @@ declare(strict_types=1);
 
 namespace App\Presentation\Http\GraphQL;
 
+use App\Application\BringBackAnime\BringBackAnime;
 use App\Application\ChosenAnime;
+use App\Application\PassAnime\PassAnime;
 use App\Application\PlanAnime\Data\Planned;
 use App\Application\PlanAnime\PlanAnime;
 use App\Application\ShowListEntry\Data\Found;
 use App\Application\ShowListEntry\ShowListEntry;
+use App\Application\ShowSeason\Data\ChosenSeason;
+use App\Application\ShowSeason\Data\SeasonDeck;
+use App\Application\ShowSeason\ShowSeason;
 use App\Domain\AccountNotReady;
+use App\Domain\AnimeId;
 use App\Domain\InvalidAnimeId;
 use App\Domain\ListEntry;
 use App\Domain\ListUnavailable;
 use App\Domain\NoSuchAnime;
+use App\Domain\SeasonAnime;
 use RuntimeException;
 use Tkotosz\GraphQLFederation\Subgraph;
 use Turnout\Pipeline\BrokenPipe;
@@ -40,7 +47,14 @@ final class AdminSubgraph
             sdl: file_get_contents(dirname(__DIR__, 4) . '/schema/admin.graphql'),
             resolvers: [
                 'Query.animeListEntry' => fn (mixed $root, array $args): array => $this->entry(self::chosen($args)),
+                'Query.animeSeason' => fn (mixed $root, array $args): array => $this->season(
+                    ($args['season'] ?? null) === 'THIS' ? ChosenSeason::This : ChosenSeason::Next,
+                ),
                 'Mutation.planAnime' => fn (mixed $root, array $args): array => $this->plan(self::chosen($args)),
+                'Mutation.passAnime' => fn (mixed $root, array $args): array
+                    => self::changed($this->pipelines->run(PassAnime::class, self::chosen($args))),
+                'Mutation.bringBackAnime' => fn (mixed $root, array $args): array
+                    => self::changed($this->pipelines->run(BringBackAnime::class, self::chosen($args))),
             ],
         );
     }
@@ -77,6 +91,59 @@ final class AdminSubgraph
         };
     }
 
+    /** @return array<string, mixed> */
+    private function season(ChosenSeason $season): array
+    {
+        $deck = $this->pipelines->run(ShowSeason::class, $season);
+
+        return match (true) {
+            $deck instanceof SeasonDeck => [
+                'season' => ['year' => $deck->season->year, 'name' => strtoupper($deck->season->name->value)],
+                'toDecide' => array_map(self::card(...), $deck->toDecide),
+                'passed' => array_map(self::card(...), $deck->passed),
+                'userErrors' => [],
+            ],
+            $deck instanceof BrokenPipe => throw new RuntimeException('The season was not read', 0, $deck->exception),
+            default => [
+                'season' => null,
+                'toDecide' => [],
+                'passed' => [],
+                'userErrors' => [self::problem($deck, null)],
+            ],
+        };
+    }
+
+    /** @return array<string, mixed> what passing on an anime and bringing one back answer */
+    private static function changed(AnimeId|InvalidAnimeId|BrokenPipe $done): array
+    {
+        return match (true) {
+            $done instanceof AnimeId => ['malId' => $done->asString(), 'userErrors' => []],
+            $done instanceof BrokenPipe => throw new RuntimeException('Nothing was changed', 0, $done->exception),
+            default => ['malId' => null, 'userErrors' => [self::problem($done)]],
+        };
+    }
+
+    /** @return array<string, mixed> */
+    private static function card(SeasonAnime $anime): array
+    {
+        return [
+            'malId' => $anime->id->asString(),
+            'title' => $anime->title,
+            'originalTitle' => $anime->originalTitle,
+            'format' => $anime->format,
+            'startsOn' => $anime->startsOn,
+            'episodes' => $anime->episodes,
+            'score' => $anime->score,
+            'members' => $anime->members,
+            'source' => $anime->source,
+            'synopsis' => $anime->synopsis,
+            'studios' => $anime->studios,
+            'genres' => $anime->genres,
+            'cover' => $anime->cover,
+            'url' => "https://myanimelist.net/anime/{$anime->id->asString()}",
+        ];
+    }
+
     /** @return array{malId: string, status: string}|null */
     private static function shown(?ListEntry $entry): ?array
     {
@@ -86,9 +153,14 @@ final class AdminSubgraph
             : ['malId' => $entry->anime->asString(), 'status' => strtoupper($entry->status->value)];
     }
 
-    /** @return array{path: list<string>, code: string, message: string} */
-    private static function problem(InvalidAnimeId|NoSuchAnime|AccountNotReady|ListUnavailable $problem): array
-    {
+    /**
+     * @param string|null $argument the argument it is about
+     * @return array{path: list<string>|null, code: string, message: string}
+     */
+    private static function problem(
+        InvalidAnimeId|NoSuchAnime|AccountNotReady|ListUnavailable $problem,
+        ?string $argument = 'malId',
+    ): array {
         [$code, $message] = match (true) {
             $problem instanceof InvalidAnimeId => ['INVALID', 'This is no number of an anime at MyAnimeList.'],
             $problem instanceof NoSuchAnime => ['NOT_FOUND', 'MyAnimeList has no such anime.'],
@@ -99,7 +171,7 @@ final class AdminSubgraph
             $problem instanceof ListUnavailable => ['UNAVAILABLE', "$problem->reason. Try again later."],
         };
 
-        return ['path' => ['malId'], 'code' => $code, 'message' => $message];
+        return ['path' => $argument === null ? null : [$argument], 'code' => $code, 'message' => $message];
     }
 
     /** @param array<string, mixed> $args */

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Support;
 
 use App\Infrastructure\MyAnimeList\HttpAnimeList;
+use App\Infrastructure\MyAnimeList\HttpSeasonCalendar;
+use App\Infrastructure\MyAnimeList\MyAnimeListApi;
 use PersonalHub\Sdk\Connections\Connections;
 use Psr\Clock\ClockInterface;
 use Safe\DateTimeImmutable;
@@ -35,6 +37,16 @@ final class PlayedMyAnimeList
 
     public function list(): HttpAnimeList
     {
+        return new HttpAnimeList($this->api());
+    }
+
+    public function calendar(): HttpSeasonCalendar
+    {
+        return new HttpSeasonCalendar($this->api());
+    }
+
+    private function api(): MyAnimeListApi
+    {
         $clock = new class implements ClockInterface {
             public function now(): DateTimeImmutable
             {
@@ -52,7 +64,7 @@ final class PlayedMyAnimeList
             ]);
         }), 'service-token', $clock);
 
-        return new HttpAnimeList(new MockHttpClient($this->answer(...)), $connections);
+        return new MyAnimeListApi(new MockHttpClient($this->answer(...)), $connections);
     }
 
     /** @param array<string, mixed> $options */

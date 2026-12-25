@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Http\Operations;
 
+use PDO;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Turnout\Http\Respond;
@@ -13,10 +14,10 @@ use Turnout\Pipeline\BrokenPipe;
 use Turnout\Pipeline\NotAccepted;
 use Turnout\Pipeline\Pipeline;
 
-/** GET /metrics (personal-hub contract): Prometheus text. The service keeps nothing to count: only that it runs. */
+/** GET /metrics (personal-hub contract): Prometheus text, read from the database at each scrape. */
 final readonly class MetricsEndpoint
 {
-    public function __construct(private Respond $respond)
+    public function __construct(private PDO $pdo, private Respond $respond)
     {
     }
 
@@ -26,7 +27,18 @@ final readonly class MetricsEndpoint
         return Pipeline::for(ServerRequestInterface::class, 'Metrics endpoint')
             ->pipe(Route::get('/metrics'))
             ->pipe(fn (Matched $matched): ResponseInterface => $this->respond
-                ->text(200, "# HELP anime_up The service answers.\n# TYPE anime_up gauge\nanime_up 1\n")
+                ->text(200, $this->text())
                 ->withHeader('content-type', 'text/plain; version=0.0.4; charset=utf-8'));
+    }
+
+    private function text(): string
+    {
+        $count = $this->pdo->query('SELECT COUNT(*) FROM passed_anime');
+
+        return implode("\n", [
+            '# HELP anime_passed Anime the owner passed on.',
+            '# TYPE anime_passed gauge',
+            'anime_passed ' . ($count === false ? 0 : (int) $count->fetchColumn()),
+        ]) . "\n";
     }
 }

@@ -2,16 +2,16 @@
 export HOST_UID := $(shell id -u)
 export HOST_GID := $(shell id -g)
 TEST := docker compose -f compose.test.yaml
-RUN := $(TEST) run --rm --no-TTY anime-test sh -c
 
 .PHONY: test lint check
 
-test: ## Behat and PHPUnit
+test: ## Behat and PHPUnit, with a PostgreSQL of their own
 	$(TEST) build -q anime-test
-	$(RUN) 'composer install -q --no-progress && vendor/bin/behat --strict --no-interaction && vendor/bin/phpunit'
+	$(TEST) run --rm --no-TTY anime-test sh -c 'composer install -q --no-progress && vendor/bin/behat --strict --no-interaction && vendor/bin/phpunit'; \
+	status=$$?; $(TEST) down -v >/dev/null 2>&1; exit $$status
 
 lint: ## PHPStan and PHPCS
 	$(TEST) build -q anime-test
-	$(RUN) 'composer install -q --no-progress && vendor/bin/phpstan analyse --no-progress --memory-limit=1G && vendor/bin/phpcs'
+	$(TEST) run --rm --no-TTY anime-lint sh -c 'composer install -q --no-progress && vendor/bin/phpstan analyse --no-progress --memory-limit=1G && vendor/bin/phpcs'
 
 check: test lint

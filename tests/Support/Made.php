@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Support;
 
 use App\Domain\AnimeId;
+use App\Domain\AnimeTitle;
 use App\Domain\InvalidAnimeId;
+use App\Domain\InvalidTitles;
 use App\Domain\Season;
 use App\Domain\SeasonAnime;
 use App\Domain\SeasonName;
@@ -22,6 +24,13 @@ final class Made
         }
 
         return $anime;
+    }
+
+    public static function title(string $text): AnimeTitle
+    {
+        $title = AnimeTitle::from($text);
+
+        return $title instanceof InvalidTitles ? throw new LogicException("\"$text\" is no title") : $title;
     }
 
     /** @param string $text as in "winter 2027" */
@@ -41,5 +50,11 @@ final class Made
         bool $isListed = false,
     ): SeasonAnime {
         return new SeasonAnime(self::anime($id), $title, $title, $format, null, $startsIn, $members, $isListed);
+    }
+
+    /** @param list<SeasonAnime> $anime */
+    public static function titles(array $anime): string
+    {
+        return implode(', ', array_map(static fn (SeasonAnime $one): string => $one->title, $anime));
     }
 }

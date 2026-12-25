@@ -7,6 +7,7 @@ namespace App\Application\PlanAnime;
 use App\Application\CheckAnime;
 use App\Application\ChosenAnime;
 use App\Application\PlanAnime\Component\AddUnlessListed;
+use App\Application\PlanAnime\Component\TellDecks;
 use App\Application\PlanAnime\Data\Planned;
 use App\Domain\AccountNotReady;
 use App\Domain\InvalidAnimeId;
@@ -24,6 +25,7 @@ final readonly class PlanAnime
     {
         return Pipeline::for(ChosenAnime::class, 'Plan anime')
             ->pipe(CheckAnime::class)
-            ->pipe(AddUnlessListed::class);
+            ->pipe(AddUnlessListed::class)
+            ->pipe(TellDecks::class);
     }
 }

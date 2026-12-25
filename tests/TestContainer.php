@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Domain\AnimeCatalog;
+use App\Domain\AnimeDecks;
 use App\Domain\AnimeList;
 use App\Domain\PassedAnime;
 use App\Domain\SeasonCalendar;
+use App\Infrastructure\InMemory\InMemoryAnimeCatalog;
+use App\Infrastructure\InMemory\InMemoryAnimeDecks;
 use App\Infrastructure\InMemory\InMemoryAnimeList;
 use App\Infrastructure\InMemory\InMemoryPassedAnime;
 use App\Infrastructure\InMemory\InMemorySeasonCalendar;
@@ -20,10 +24,10 @@ use Turnout\Kernel;
 use Turnout\Trace\Traces;
 
 /**
- * The application's own container (config/services.php, as the kernel boots it) with a list and seasons in memory
- * in place of MyAnimeList, the anime passed on in memory, a clock the tests set, and an SQLite database in memory
- * for what reads the database directly (health, metrics): what the application tests (Behat calls `create()` for
- * each scenario, behat.php), the port tests and the end-to-end tests run on.
+ * The application's own container (config/services.php, as the kernel boots it) with a list, seasons and a catalog
+ * in memory in place of MyAnimeList, the anime passed on and the decks in memory, a clock the tests set, and an
+ * SQLite database in memory for what reads the database directly (health, metrics): what the application tests
+ * (Behat calls `create()` for each scenario, behat.php), the port tests and the end-to-end tests run on.
  */
 final class TestContainer
 {
@@ -42,6 +46,7 @@ final class TestContainer
     {
         $list = new InMemoryAnimeList();
         $calendar = new InMemorySeasonCalendar($list);
+        $catalog = new InMemoryAnimeCatalog($list);
         $clock = new TestClock();
 
         return Kernel::boot(dirname(__DIR__), [
@@ -49,6 +54,9 @@ final class TestContainer
             AnimeList::class => $list,
             InMemorySeasonCalendar::class => $calendar,
             SeasonCalendar::class => $calendar,
+            InMemoryAnimeCatalog::class => $catalog,
+            AnimeCatalog::class => $catalog,
+            AnimeDecks::class => new InMemoryAnimeDecks($clock),
             PassedAnime::class => new InMemoryPassedAnime(),
             TestClock::class => $clock,
             ClockInterface::class => $clock,

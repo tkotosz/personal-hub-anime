@@ -29,9 +29,10 @@ when a release needs a new setting, container or event label, which then changes
 - **MyAnimeList's `PATCH` replaces a status.** Nothing may plan an anime without asking for its entry
   first (`AddUnlessListed`), and an answer that is not understood is `ListUnavailable`, never "not on
   the list".
-- MyAnimeList is reached only through `AnimeList` and `SeasonCalendar` (`src/Infrastructure/MyAnimeList/`), with the token
-  connections gives. Its HTTP clients have no logger, because the token is in the headers.
-- The database holds only the numbers of the anime passed on (`passed_anime`): MyAnimeList's terms don't want the
+- MyAnimeList is reached only through `AnimeList`, `SeasonCalendar` and `AnimeCatalog` (`src/Infrastructure/MyAnimeList/`),
+  with the token connections gives. Its HTTP clients have no logger, because the token is in the headers.
+- The database holds only numbers of anime: those passed on (`passed_anime`) and the decks' (`anime_deck_card`, `decided`
+  once planned or passed on, so every use case that decides about an anime tells `AnimeDecks`): MyAnimeList's terms don't want the
   owner's list stored elsewhere, so titles and statuses are asked for each time. No worker or events: a change
   that needs one takes it from the service template on purpose.
 - **Tests never call MyAnimeList** (`tests/Support/PlayedMyAnimeList.php` plays it) and use invented anime.

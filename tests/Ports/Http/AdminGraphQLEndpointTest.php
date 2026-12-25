@@ -6,20 +6,39 @@ namespace App\Tests\Ports\Http;
 
 use App\Application\BringBackAnime\BringBackAnime;
 use App\Application\ChosenAnime;
+use App\Application\ChosenDeck;
+use App\Application\DeleteDeck\DeleteDeck;
+use App\Application\FindAnime\Data\FoundAnime;
+use App\Application\FindAnime\Data\TitleFound;
+use App\Application\FindAnime\Data\WantedTitles;
+use App\Application\FindAnime\FindAnime;
+use App\Application\MakeDeck\Data\DeckMade;
+use App\Application\MakeDeck\Data\DeckToMake;
+use App\Application\MakeDeck\Data\SortedList;
+use App\Application\MakeDeck\MakeDeck;
 use App\Application\PassAnime\PassAnime;
 use App\Application\PlanAnime\Data\Planned;
 use App\Application\PlanAnime\PlanAnime;
+use App\Application\ShowDeck\Data\DealtDeck;
+use App\Application\ShowDeck\ShowDeck;
+use App\Application\ShowDecks\Data\DeckList;
+use App\Application\ShowDecks\ShowDecks;
 use App\Application\ShowListEntry\Data\Found;
 use App\Application\ShowListEntry\ShowListEntry;
 use App\Application\ShowSeason\Data\ChosenSeason;
 use App\Application\ShowSeason\Data\SeasonDeck;
 use App\Application\ShowSeason\ShowSeason;
 use App\Domain\AccountNotReady;
+use App\Domain\AnimeDeck;
 use App\Domain\InvalidAnimeId;
+use App\Domain\InvalidDeck;
+use App\Domain\InvalidTitles;
 use App\Domain\ListEntry;
 use App\Domain\ListStatus;
 use App\Domain\ListUnavailable;
+use App\Domain\NewDeck;
 use App\Domain\NoSuchAnime;
+use App\Domain\NoSuchDeck;
 use App\Domain\SeasonAnime;
 use App\Presentation\Http\GraphQL\AdminGraphQLEndpoint;
 use App\Tests\Support\Made;
@@ -28,6 +47,7 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Safe\DateTimeImmutable;
 use Tkotosz\Container\Container;
 use Turnout\Pipeline\BrokenPipe;
 use Turnout\Pipeline\DomainError;
@@ -155,11 +175,12 @@ final class AdminGraphQLEndpointTest extends TestCase
                 'genres' => ['Drama'],
                 'cover' => 'https://pictures.example/l.jpg',
                 'url' => 'https://myanimelist.net/anime/101',
+                'isOnList' => false,
             ]],
             'passed' => [['title' => 'Night Tram', 'startsOn' => null, 'episodes' => null, 'studios' => []]],
             'userErrors' => [],
         ]]], self::ask('{ animeSeason { season { year name } toDecide { malId title originalTitle format startsOn'
-            . ' episodes score members source synopsis studios genres cover url }'
+            . ' episodes score members source synopsis studios genres cover url isOnList }'
             . ' passed { title startsOn episodes studios } userErrors { code } } }', [ShowSeason::class => $show]));
         self::assertSame(ChosenSeason::Next, $show->received());
     }
@@ -208,6 +229,124 @@ final class AdminGraphQLEndpointTest extends TestCase
         );
     }
 
+    public function testTitlesAreSearched(): void
+    {
+        $find = StandIn::giving(new FoundAnime([
+            new TitleFound(Made::title('Harbor'), [Made::seasonAnime('101', 'Harbor Stars', isListed: true)]),
+            new TitleFound(Made::title('Paper Moon'), []),
+        ]));
+        $query = '{ animeSearch(titles: ["Harbor", "Paper Moon"]) '
+            . '{ titles { title matches { malId title isOnList } } userErrors { path code message } } }';
+
+        self::assertSame(['data' => ['animeSearch' => [
+            'titles' => [
+                ['title' => 'Harbor', 'matches' => [
+                    ['malId' => '101', 'title' => 'Harbor Stars', 'isOnList' => true],
+                ]],
+                ['title' => 'Paper Moon', 'matches' => []],
+            ],
+            'userErrors' => [],
+        ]]], self::ask($query, [FindAnime::class => $find]));
+        self::assertEquals(new WantedTitles(['Harbor', 'Paper Moon']), $find->received());
+        self::assertSame(['data' => ['animeSearch' => [
+            'titles' => [],
+            'userErrors' => [['path' => ['titles'], 'code' => 'INVALID', 'message' => 'Too many.']],
+        ]]], self::ask($query, [FindAnime::class => StandIn::giving(new InvalidTitles('Too many.'))]));
+    }
+
+    public function testTheDecksAreShown(): void
+    {
+        self::assertSame(['data' => ['animeDecks' => [[
+            'id' => 'deck-1',
+            'name' => 'Top 3',
+            'source' => 'https://videos.example/1',
+            'madeAt' => '2026-12-25T18:30:00.000Z',
+            'left' => 1,
+        ]]]], self::ask('{ animeDecks { id name source madeAt left } }', [
+            ShowDecks::class => StandIn::giving(new DeckList([self::deck()])),
+        ]));
+    }
+
+    public function testADeckIsShown(): void
+    {
+        $show = StandIn::giving(new DealtDeck(
+            self::deck(),
+            [Made::seasonAnime('101', 'Harbor Stars')],
+            [Made::seasonAnime('102', 'Night Tram')],
+        ));
+        $query = '{ animeDeck(id: "deck-1") { deck { name } toDecide { malId } passed { malId } '
+            . 'userErrors { path code } } }';
+
+        self::assertSame(['data' => ['animeDeck' => [
+            'deck' => ['name' => 'Top 3'],
+            'toDecide' => [['malId' => '101']],
+            'passed' => [['malId' => '102']],
+            'userErrors' => [],
+        ]]], self::ask($query, [ShowDeck::class => $show]));
+        self::assertEquals(new ChosenDeck('deck-1'), $show->received());
+        $nothing = ['deck' => null, 'toDecide' => [], 'passed' => []];
+        self::assertSame(
+            ['data' => ['animeDeck' => $nothing + ['userErrors' => [['path' => ['id'], 'code' => 'NOT_FOUND']]]]],
+            self::ask($query, [ShowDeck::class => StandIn::giving(new NoSuchDeck())]),
+        );
+        self::assertSame(
+            ['data' => ['animeDeck' => $nothing + ['userErrors' => [['path' => null, 'code' => 'UNAVAILABLE']]]]],
+            self::ask($query, [ShowDeck::class => StandIn::giving(new ListUnavailable('Away'))]),
+        );
+    }
+
+    public function testADeckIsMade(): void
+    {
+        $wanted = NewDeck::from('Top 3', null, ['101']);
+        self::assertInstanceOf(NewDeck::class, $wanted);
+        $make = StandIn::giving(new DeckMade(self::deck(), new SortedList(
+            $wanted,
+            [Made::seasonAnime('101', 'Harbor Stars')],
+            [Made::seasonAnime('103', 'Paper Moon')],
+            [Made::seasonAnime('104', 'Iron Garden')],
+            [Made::anime('999')],
+        )));
+        $query = 'mutation { makeAnimeDeck(input: {name: "Top 3", source: "https://videos.example/1", '
+            . 'malIds: ["101", "999"]}) { deck { id } toDecide { title } onList { title } passed { title } notFound '
+            . 'userErrors { path code message } } }';
+
+        self::assertSame(['data' => ['makeAnimeDeck' => [
+            'deck' => ['id' => 'deck-1'],
+            'toDecide' => [['title' => 'Harbor Stars']],
+            'onList' => [['title' => 'Paper Moon']],
+            'passed' => [['title' => 'Iron Garden']],
+            'notFound' => ['999'],
+            'userErrors' => [],
+        ]]], self::ask($query, [MakeDeck::class => $make]));
+        self::assertEquals(new DeckToMake('Top 3', 'https://videos.example/1', ['101', '999']), $make->received());
+        self::assertSame(['data' => ['makeAnimeDeck' => [
+            'deck' => null,
+            'toDecide' => [],
+            'onList' => [],
+            'passed' => [],
+            'notFound' => [],
+            'userErrors' => [['path' => ['input', 'name'], 'code' => 'INVALID', 'message' => 'No name.']],
+        ]]], self::ask($query, [MakeDeck::class => StandIn::giving(new InvalidDeck('name', 'No name.'))]));
+    }
+
+    public function testADeckIsDeleted(): void
+    {
+        $delete = StandIn::giving(self::deck());
+        $query = 'mutation { deleteAnimeDeck(id: "deck-1") { id userErrors { path code } } }';
+
+        self::assertSame(
+            ['data' => ['deleteAnimeDeck' => ['id' => 'deck-1', 'userErrors' => []]]],
+            self::ask($query, [DeleteDeck::class => $delete]),
+        );
+        self::assertEquals(new ChosenDeck('deck-1'), $delete->received());
+        self::assertSame(
+            ['data' => ['deleteAnimeDeck' => ['id' => null, 'userErrors' => [
+                ['path' => ['id'], 'code' => 'NOT_FOUND'],
+            ]]]],
+            self::ask($query, [DeleteDeck::class => StandIn::giving(new NoSuchDeck())]),
+        );
+    }
+
     public function testAStepThatThrewIsAGraphQLError(): void
     {
         $broken = StandIn::giving(new BrokenPipe(new RuntimeException('Down'), 'step'));
@@ -220,6 +359,29 @@ final class AdminGraphQLEndpointTest extends TestCase
         self::assertArrayHasKey('errors', self::ask('mutation { passAnime(malId: "101") { malId } }', [
             PassAnime::class => $broken,
         ]));
+        foreach (
+            [
+                FindAnime::class => '{ animeSearch(titles: ["x"]) { titles { title } } }',
+                ShowDecks::class => '{ animeDecks { id } }',
+                ShowDeck::class => '{ animeDeck(id: "1") { deck { id } } }',
+                MakeDeck::class => 'mutation { makeAnimeDeck(input: {name: "x", malIds: []}) { deck { id } } }',
+                DeleteDeck::class => 'mutation { deleteAnimeDeck(id: "1") { id } }',
+            ] as $useCase => $query
+        ) {
+            self::assertArrayHasKey('errors', self::ask($query, [$useCase => $broken]), $useCase);
+        }
+    }
+
+    private static function deck(): AnimeDeck
+    {
+        return new AnimeDeck(
+            'deck-1',
+            'Top 3',
+            'https://videos.example/1',
+            new DateTimeImmutable('2026-12-25T18:30:00Z'),
+            [Made::anime('101'), Made::anime('102')],
+            [Made::anime('101')],
+        );
     }
 
     /**

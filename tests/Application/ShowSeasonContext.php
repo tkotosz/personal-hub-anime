@@ -7,7 +7,6 @@ namespace App\Tests\Application;
 use App\Application\ShowSeason\Data\ChosenSeason;
 use App\Application\ShowSeason\Data\SeasonDeck;
 use App\Application\ShowSeason\ShowSeason;
-use App\Domain\SeasonAnime;
 use App\Infrastructure\InMemory\InMemorySeasonCalendar;
 use App\Tests\Support\Made;
 use App\Tests\Support\TestClock;
@@ -72,19 +71,19 @@ final class ShowSeasonContext implements Context
     #[Then('the anime to decide are :titles')]
     public function theAnimeToDecideAre(string $titles): void
     {
-        Assert::same(self::titles($this->deck()->toDecide), $titles);
+        Assert::same(Made::titles($this->deck()->toDecide), $titles);
     }
 
     #[Then('the anime passed on are :titles')]
     public function theAnimePassedOnAre(string $titles): void
     {
-        Assert::same(self::titles($this->deck()->passed), $titles);
+        Assert::same(Made::titles($this->deck()->passed), $titles);
     }
 
     #[Then('none is passed on')]
     public function noneIsPassedOn(): void
     {
-        Assert::same(self::titles($this->deck()->passed), '');
+        Assert::same(Made::titles($this->deck()->passed), '');
     }
 
     private function deck(): SeasonDeck
@@ -92,11 +91,5 @@ final class ShowSeasonContext implements Context
         Assert::isInstanceOf($this->lastResult->value, SeasonDeck::class);
 
         return $this->lastResult->value;
-    }
-
-    /** @param list<SeasonAnime> $anime */
-    private static function titles(array $anime): string
-    {
-        return implode(', ', array_map(static fn (SeasonAnime $one): string => $one->title, $anime));
     }
 }

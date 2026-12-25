@@ -11,13 +11,19 @@ A [personal-hub](https://github.com/tkotosz/personal-hub) app built with the
 - **A season's anime to decide about** (`animeSeason(season: NEXT | THIS)`): those that start in it, asked at
   MyAnimeList each time, the most popular first. Left out: what is on the owner's list with any status, music
   videos, advertisements and trailers, and what goes on from an earlier season.
-- **Pass on an anime** (`passAnime`, `bringBackAnime`): not interested. Only the hub knows; seasons tell them apart.
+- **Pass on an anime** (`passAnime`, `bringBackAnime`): not interested. Only the hub knows; seasons and decks tell
+  them apart.
+- **A deck of any list** (`makeAnimeDeck`, `animeDecks`, `animeDeck(id)`, `deleteAnimeDeck`): the anime of a video or an
+  article, by their numbers, to decide about like a season's. Left out, and told when it is made: what is on the list
+  and what was passed on before. A deck with nothing left to decide is no longer listed.
+- **Which anime are meant by some titles** (`animeSearch(titles)`), up to 25 at once, searched at MyAnimeList, whose
+  search takes 3 to 64 characters: a longer title is cut, a shorter one finds nothing.
 - **What the list says of an anime** (`animeListEntry(malId)`), asked at MyAnimeList each time.
 - **Admin GraphQL** at `/graphql/admin` (`schema/admin.graphql`). What goes wrong is a user error:
   `INVALID`, `NOT_FOUND`, `NOT_CONNECTED` (the owner connects or grants the account) or `UNAVAILABLE`
   (MyAnimeList or connections did not answer: try again later).
-- **What is kept:** the numbers of the anime passed on, in PostgreSQL. No titles, no copy of the list; no worker, no
-  events.
+- **What is kept:** the numbers of the anime passed on, and the decks (name, address, numbers), in PostgreSQL. No
+  titles of anime, no copy of the list; no worker, no events.
 - `GET /health`, `GET /metrics`; JSON logs, traces, migrations in the `-migrate` container, as personal-hub's service contract asks.
 
 ## The account at MyAnimeList
@@ -84,7 +90,8 @@ It writes to `/tmp` and to `/app/var/traces` ("Failed runs"), the volume `anime-
 ## Layout and tests
 
 As the Turnout skeleton (see `AGENTS.md`): `src/Domain/`, `src/Application/<UseCase>/` (`PlanAnime`,
-`ShowListEntry`, `ShowSeason`, `PassAnime`, `BringBackAnime`), `src/Infrastructure/` (MyAnimeList, PostgreSQL, in
+`ShowListEntry`, `ShowSeason`, `PassAnime`, `BringBackAnime`, `FindAnime`, `MakeDeck`, `ShowDecks`, `ShowDeck`,
+`DeleteDeck`), `src/Infrastructure/` (MyAnimeList, PostgreSQL, in
 memory), and the ways in, `src/Presentation/Http/` and `src/Presentation/Cli/` (`db:migrate`).
 The five kinds of tests: `features/` (Behat), `tests/Unit/`, `tests/Ports/`, `tests/Contract/` (in memory,
 HTTP on a played MyAnimeList, PostgreSQL), `tests/EndToEnd/`.

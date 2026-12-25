@@ -2,9 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Tests\Application\DecksContext;
+use App\Tests\Application\DeleteDeckContext;
+use App\Tests\Application\FindAnimeContext;
 use App\Tests\Application\ListContext;
+use App\Tests\Application\MakeDeckContext;
 use App\Tests\Application\PassAnimeContext;
 use App\Tests\Application\PlanAnimeContext;
+use App\Tests\Application\ShowDeckContext;
 use App\Tests\Application\ShowListEntryContext;
 use App\Tests\Application\ShowSeasonContext;
 use App\Tests\TestContainer;
@@ -24,10 +29,15 @@ return new Config()->withProfile(
             'autowire' => true,
         ])->withContexts(
             ListContext::class,
+            DecksContext::class,
             PlanAnimeContext::class,
             ShowListEntryContext::class,
             ShowSeasonContext::class,
             PassAnimeContext::class,
+            FindAnimeContext::class,
+            MakeDeckContext::class,
+            ShowDeckContext::class,
+            DeleteDeckContext::class,
         ),
     ),
 );

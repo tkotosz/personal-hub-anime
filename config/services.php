@@ -2,13 +2,17 @@
 
 declare(strict_types=1);
 
+use App\Domain\AnimeCatalog;
+use App\Domain\AnimeDecks;
 use App\Domain\AnimeList;
 use App\Domain\PassedAnime;
 use App\Domain\SeasonCalendar;
+use App\Infrastructure\MyAnimeList\HttpAnimeCatalog;
 use App\Infrastructure\MyAnimeList\HttpAnimeList;
 use App\Infrastructure\MyAnimeList\HttpSeasonCalendar;
 use App\Infrastructure\MyAnimeList\MyAnimeListApi;
 use App\Infrastructure\Postgres\Connection;
+use App\Infrastructure\Postgres\PostgresAnimeDecks;
 use App\Infrastructure\Postgres\PostgresPassedAnime;
 use App\Infrastructure\SystemClock;
 use App\Presentation\Cli\Cli;
@@ -45,17 +49,19 @@ return [
     Middlewares::class => Middleware::class,
     Commands::class => Cli::class,
 
-    // its database: the anime passed on
+    // its database: the anime passed on, the decks
     PDO::class => static fn (Container $c): PDO => Connection::fromUrl(
         $c->get(Environment::class)->variable('DATABASE_URL')
             ?? throw new LogicException('DATABASE_URL is not set (README, "The image")'),
     ),
     PassedAnime::class => PostgresPassedAnime::class,
+    AnimeDecks::class => PostgresAnimeDecks::class,
 
-    // MyAnimeList: the owner's list and the seasons, with the token connections gives. HTTP clients without a
-    // logger, as the tokens travel in their headers
+    // MyAnimeList: the owner's list, the seasons and all anime, with the token connections gives. HTTP clients
+    // without a logger, as the tokens travel in their headers
     AnimeList::class => HttpAnimeList::class,
     SeasonCalendar::class => HttpSeasonCalendar::class,
+    AnimeCatalog::class => HttpAnimeCatalog::class,
     MyAnimeListApi::class => static fn (Container $c): MyAnimeListApi => new MyAnimeListApi(
         HttpClient::create(),
         new Connections(

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Infrastructure\MyAnimeList\HttpAnimeCatalog;
 use App\Infrastructure\MyAnimeList\HttpAnimeList;
 use App\Infrastructure\MyAnimeList\HttpSeasonCalendar;
 use App\Infrastructure\MyAnimeList\MyAnimeListApi;
@@ -43,6 +44,11 @@ final class PlayedMyAnimeList
     public function calendar(): HttpSeasonCalendar
     {
         return new HttpSeasonCalendar($this->api());
+    }
+
+    public function catalog(): HttpAnimeCatalog
+    {
+        return new HttpAnimeCatalog($this->api());
     }
 
     private function api(): MyAnimeListApi
